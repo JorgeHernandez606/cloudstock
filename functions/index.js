@@ -1,32 +1,84 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * const {onCall} = require("firebase-functions/v2/https");
- * const {onDocumentWritten} = require("firebase-functions/v2/firestore");
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
-
-const {setGlobalOptions} = require("firebase-functions");
-const {onRequest} = require("firebase-functions/https");
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const logger = require("firebase-functions/logger");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
-// For cost control, you can set the maximum number of containers that can be
-// running at the same time. This helps mitigate the impact of unexpected
-// traffic spikes by instead downgrading performance. This limit is a
-// per-function limit. You can override the limit for each function using the
-// `maxInstances` option in the function's options, e.g.
-// `onRequest({ maxInstances: 5 }, (req, res) => { ... })`.
-// NOTE: setGlobalOptions does not apply to functions using the v1 API. V1
-// functions should each use functions.runWith({ maxInstances: 10 }) instead.
-// In the v1 API, each function can only serve one request per container, so
-// this will be the maximum concurrent request count.
-setGlobalOptions({ maxInstances: 10 });
+initializeApp();
+const db = getFirestore();
 
-// Create and deploy your first functions
-// https://firebase.google.com/docs/functions/get-started
+const MAX_ACTIVE_PRODUCTS_PER_USER = 5;
 
-// exports.helloWorld = onRequest((request, response) => {
-//   logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+exports.validateProduct = onDocumentWritten("products/{productId}", async (event) => {
+  const after = event.data?.after;
+  if (!after || !after.exists) {
+    return;
+  }
+
+  const productId = event.params.productId;
+  const data = after.data();
+  if (!data) return;
+
+  if (data.status !== "pending") {
+    return;
+  }
+
+  const userId = String(data.userId ?? "");
+  const normalizedName = String(data.name ?? "").trim().toLowerCase();
+  const categoryId = String(data.categoryId ?? "");
+  const currentCreatedMillis = data.createdAt?.toMillis?.() ?? 0;
+
+  const snapshot = await db
+    .collection("products")
+    .where("userId", "==", userId)
+    .where("status", "in", ["pending", "confirmed"])
+    .get();
+
+  const earlierActiveDocs = snapshot.docs.filter((doc) => {
+    if (doc.id === productId) return false;
+    const other = doc.data();
+    if (other.status === "confirmed") return true;
+
+    const otherCreatedMillis = other.createdAt?.toMillis?.() ?? 0;
+    if (otherCreatedMillis !== currentCreatedMillis) {
+      return otherCreatedMillis < currentCreatedMillis;
+    }
+    return doc.id < productId;
+  });
+
+  const hasDuplicateInCategory = earlierActiveDocs.some((doc) => {
+    const other = doc.data();
+    const otherName = String(other.name ?? "").trim().toLowerCase();
+    const otherCategory = String(other.categoryId ?? "");
+    return otherName === normalizedName && otherCategory === categoryId;
+  });
+
+  if (hasDuplicateInCategory) {
+    const reason = "Duplicate active product name in the same category.";
+    await after.ref.update({
+      status: "rejected",
+      rejectReason: reason,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    logger.info(`Product ${productId} REJECTED: ${reason}`);
+    return;
+  }
+
+
+  if (earlierActiveDocs.length >= MAX_ACTIVE_PRODUCTS_PER_USER) {
+    const reason = `Maximum active products limit (${MAX_ACTIVE_PRODUCTS_PER_USER}) reached.`;
+    await after.ref.update({
+      status: "rejected",
+      rejectReason: reason,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    logger.info(`Product ${productId} REJECTED: ${reason}`);
+    return;
+  }
+
+  await after.ref.update({
+    status: "confirmed",
+    rejectReason: FieldValue.delete(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  logger.info(`Product ${productId} CONFIRMED.`);
+});
