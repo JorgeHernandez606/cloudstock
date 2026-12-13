@@ -7,9 +7,9 @@
 
 ## MVP Features
 - [x] **Sprint 1 (Lab 1):** User registration, login, logout, and auto-login via Firebase Authentication
-- [ ] **Sprint 2 (Lab 2):** Real-time list of store products assigned to the employee
-- [ ] **Sprint 2 (Lab 2):** Create, edit, and delete products with category selection and field validation
-- [ ] **Sprint 2 (Lab 2):** Search, sorting, and stock summary statistics
+- [x] **Sprint 2 (Lab 2):** Real-time list of store products assigned to the employee
+- [x] **Sprint 2 (Lab 2):** Create, edit, and delete products with category selection and field validation
+- [x] **Sprint 2 (Lab 2):** Search, sorting, and stock summary statistics
 - [ ] **Sprint 3 (Lab 3):** Automated server-side stock validation (Cloud Function) with `pending` / `confirmed` / `rejected` workflow
 
 ## Data Model (Cloud Firestore)
