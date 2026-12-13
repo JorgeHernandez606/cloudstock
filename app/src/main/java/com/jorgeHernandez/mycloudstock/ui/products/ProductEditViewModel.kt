@@ -6,6 +6,7 @@ import com.jorgeHernandez.mycloudstock.data.FirestoreProductRepository
 import com.jorgeHernandez.mycloudstock.data.ProductInput
 import com.jorgeHernandez.mycloudstock.data.ProductRepository
 import com.jorgeHernandez.mycloudstock.data.model.Category
+import com.jorgeHernandez.mycloudstock.data.model.Product
 import com.jorgeHernandez.mycloudstock.domain.ProductValidationResult
 import com.jorgeHernandez.mycloudstock.domain.ProductValidator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,8 @@ data class ProductEditUiState(
     val selectedCategoryName: String = "",
     val stockText: String = "",
     val maxCapacityText: String = "",
+    val status: String = "pending",
+    val rejectReason: String? = null,
     val errors: ProductValidationResult = ProductValidationResult(),
     val generalError: String? = null
 )
@@ -32,6 +35,8 @@ class ProductEditViewModel(
     private val productId: String?,
     private val repository: ProductRepository = FirestoreProductRepository()
 ) : ViewModel() {
+
+    private var originalProduct: Product? = null
 
     private val _uiState = MutableStateFlow(
         ProductEditUiState(isEditMode = !productId.isNullOrBlank())
@@ -68,6 +73,7 @@ class ProductEditViewModel(
             } else {
                 repository.getProduct(productId)
                     .onSuccess { product ->
+                        originalProduct = product
                         _uiState.update {
                             it.copy(
                                 isLoadingInitial = false,
@@ -76,7 +82,9 @@ class ProductEditViewModel(
                                 selectedCategoryId = product.categoryId,
                                 selectedCategoryName = product.categoryName,
                                 stockText = product.stock.toString(),
-                                maxCapacityText = product.maxCapacity.toString()
+                                maxCapacityText = product.maxCapacity.toString(),
+                                status = product.status,
+                                rejectReason = product.rejectReason
                             )
                         }
                     }
@@ -151,7 +159,19 @@ class ProductEditViewModel(
             val result = if (productId.isNullOrBlank()) {
                 repository.addProduct(input).map { Unit }
             } else {
-                repository.updateProduct(productId, input)
+                val old = originalProduct
+                if (old != null) {
+                    val updated = old.copy(
+                        name = input.name,
+                        categoryId = input.categoryId,
+                        categoryName = input.categoryName,
+                        stock = input.stock,
+                        maxCapacity = input.maxCapacity
+                    )
+                    repository.updateProduct(old, updated)
+                } else {
+                    repository.updateProduct(productId, input)
+                }
             }
 
             result

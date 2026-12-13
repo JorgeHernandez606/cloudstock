@@ -89,6 +89,13 @@ fun ProductEditScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (state.isEditMode) {
+                    ProductStatusBadge(
+                        status = state.status,
+                        rejectReason = state.rejectReason
+                    )
+                }
+
                 OutlinedTextField(
                     value = state.name,
                     onValueChange = viewModel::onNameChange,

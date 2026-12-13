@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Add
@@ -13,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.jorgeHernandez.mycloudstock.data.model.Product
 import com.jorgeHernandez.mycloudstock.domain.ProductSortOrder
@@ -162,24 +164,69 @@ private fun ProductRow(
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = product.name, style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = product.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = product.categoryName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
-                    text = product.categoryName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "${product.stock} / ${product.maxCapacity}",
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
+            ProductStatusBadge(
+                status = product.status,
+                rejectReason = product.rejectReason
+            )
+        }
+    }
+}
+
+@Composable
+fun ProductStatusBadge(
+    status: String,
+    rejectReason: String?,
+    modifier: Modifier = Modifier
+) {
+    val (label, containerColor, contentColor) = when (status) {
+        "confirmed" -> Triple("Confirmed", Color(0xFFDFF5E3), Color(0xFF146C2E))
+        "rejected" -> Triple("Rejected", Color(0xFFFCE8E6), Color(0xFFB3261E))
+        else -> Triple("Pending", Color(0xFFFEF3C7), Color(0xFF92400E))
+    }
+
+    Column(modifier = modifier) {
+        Surface(
+            color = containerColor,
+            shape = RoundedCornerShape(8.dp)
+        ) {
             Text(
-                text = "${product.stock} / ${product.maxCapacity}",
-                style = MaterialTheme.typography.titleMedium
+                text = label,
+                color = contentColor,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+
+        if (status == "rejected" && !rejectReason.isNullOrBlank()) {
+            Text(
+                text = rejectReason,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
     }
