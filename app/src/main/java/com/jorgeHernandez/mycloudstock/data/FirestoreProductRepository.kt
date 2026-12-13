@@ -37,7 +37,22 @@ class FirestoreProductRepository(
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
-                    trySend(snapshot.toObjects(Product::class.java))
+                    val products = snapshot.documents.mapNotNull { doc ->
+                        Product(
+                            productId = doc.id,
+                            userId = doc.getString("userId") ?: "",
+                            name = doc.getString("name") ?: "",
+                            categoryId = doc.getString("categoryId") ?: "",
+                            categoryName = doc.getString("categoryName") ?: "",
+                            stock = (doc.getLong("stock") ?: 0L).toInt(),
+                            maxCapacity = (doc.getLong("maxCapacity") ?: 0L).toInt(),
+                            status = doc.getString("status") ?: "pending",
+                            rejectReason = doc.getString("rejectReason"),
+                            createdAt = doc.getTimestamp("createdAt"),
+                            updatedAt = doc.getTimestamp("updatedAt")
+                        )
+                    }
+                    trySend(products)
                 }
             }
 
@@ -46,7 +61,20 @@ class FirestoreProductRepository(
 
     override suspend fun getProduct(id: String): Result<Product> = runCatching {
         val doc = db.collection("products").document(id).get().await()
-        doc.toObject(Product::class.java) ?: throw NoSuchElementException("Product not found")
+        if (!doc.exists()) throw NoSuchElementException("Product not found")
+        Product(
+            productId = doc.id,
+            userId = doc.getString("userId") ?: "",
+            name = doc.getString("name") ?: "",
+            categoryId = doc.getString("categoryId") ?: "",
+            categoryName = doc.getString("categoryName") ?: "",
+            stock = (doc.getLong("stock") ?: 0L).toInt(),
+            maxCapacity = (doc.getLong("maxCapacity") ?: 0L).toInt(),
+            status = doc.getString("status") ?: "pending",
+            rejectReason = doc.getString("rejectReason"),
+            createdAt = doc.getTimestamp("createdAt"),
+            updatedAt = doc.getTimestamp("updatedAt")
+        )
     }
 
     override suspend fun getCategories(): Result<List<Category>> = runCatching {
@@ -73,7 +101,11 @@ class FirestoreProductRepository(
     }
 
     override suspend fun updateProduct(id: String, input: ProductInput): Result<Unit> = runCatching {
-        val updates = hashMapOf<String, Any>(
+        val docSnapshot = db.collection("products").document(id).get().await()
+        val oldName = docSnapshot.getString("name") ?: ""
+        val oldCategoryId = docSnapshot.getString("categoryId") ?: ""
+
+        val updates = mutableMapOf<String, Any?>(
             "name" to input.name.trim(),
             "categoryId" to input.categoryId,
             "categoryName" to input.categoryName,
@@ -81,7 +113,42 @@ class FirestoreProductRepository(
             "maxCapacity" to input.maxCapacity,
             "updatedAt" to FieldValue.serverTimestamp()
         )
+
+        val ruleFieldsChanged =
+            oldName.trim().lowercase() != input.name.trim().lowercase() ||
+                oldCategoryId != input.categoryId
+
+        if (ruleFieldsChanged) {
+            updates["status"] = "pending"
+            updates["rejectReason"] = FieldValue.delete()
+        }
+
         db.collection("products").document(id).update(updates).await()
+    }
+
+    override suspend fun updateProduct(oldProduct: Product, updatedProduct: Product): Result<Unit> = runCatching {
+        val updates = mutableMapOf<String, Any?>(
+            "name" to updatedProduct.name.trim(),
+            "categoryId" to updatedProduct.categoryId,
+            "categoryName" to updatedProduct.categoryName,
+            "stock" to updatedProduct.stock,
+            "maxCapacity" to updatedProduct.maxCapacity,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        val ruleFieldsChanged =
+            oldProduct.name.trim().lowercase() != updatedProduct.name.trim().lowercase() ||
+                oldProduct.categoryId != updatedProduct.categoryId
+
+        if (ruleFieldsChanged) {
+            updates["status"] = "pending"
+            updates["rejectReason"] = FieldValue.delete()
+        }
+
+        db.collection("products")
+            .document(updatedProduct.productId)
+            .update(updates)
+            .await()
     }
 
     override suspend fun deleteProduct(id: String): Result<Unit> = runCatching {

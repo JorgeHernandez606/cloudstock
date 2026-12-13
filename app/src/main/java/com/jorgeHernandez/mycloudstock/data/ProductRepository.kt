@@ -18,5 +18,6 @@ interface ProductRepository {
     suspend fun getCategories(): Result<List<Category>>
     suspend fun addProduct(input: ProductInput): Result<String>
     suspend fun updateProduct(id: String, input: ProductInput): Result<Unit>
+    suspend fun updateProduct(oldProduct: Product, updatedProduct: Product): Result<Unit>
     suspend fun deleteProduct(id: String): Result<Unit>
 }
