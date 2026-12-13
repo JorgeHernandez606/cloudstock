@@ -13,3 +13,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+# Firebase & Functions
+functions/node_modules/
+functions/lib/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
