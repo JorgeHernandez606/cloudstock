@@ -11,6 +11,11 @@ service cloud.firestore {
       return isSignedIn() && data.userId == request.auth.uid;
     }
 
+    function isAllowedStatus(status) {
+      return status is string
+        && status in ['pending', 'confirmed', 'rejected'];
+    }
+
     function isValidProduct(data) {
       return data.keys().hasAll([
           'userId', 'name', 'categoryId', 'categoryName',
@@ -29,7 +34,7 @@ service cloud.firestore {
         && data.stock is int && data.stock >= 0
         && data.maxCapacity is int && data.maxCapacity > 0
         && data.stock <= data.maxCapacity
-        && data.status is string
+        && isAllowedStatus(data.status)
         && (data.rejectReason == null || data.rejectReason is string);
     }
 
@@ -38,6 +43,7 @@ service cloud.firestore {
 
       allow create: if isProductOwner(request.resource.data)
         && isValidProduct(request.resource.data)
+        && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
@@ -45,7 +51,15 @@ service cloud.firestore {
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
-        && isValidProduct(request.resource.data);
+        && isValidProduct(request.resource.data)
+        && (
+          request.resource.data.status == resource.data.status
+          || request.resource.data.status == 'pending'
+        )
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['name', 'categoryId'])
+          || request.resource.data.status == 'pending'
+        );
     }
 
     match /categories/{categoryId} {
